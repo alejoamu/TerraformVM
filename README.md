@@ -124,3 +124,12 @@ terraform destroy
 - El acceso SSH está habilitado **desde cualquier IP** por defecto
 - Los recursos se crean en **West Europe** por defecto
 - La contraseña del administrador **no se almacena** en los outputs por seguridad
+
+## Verificación
+
+**Maquina virtual creada en el azure portal**
+<img width="1854" height="873" alt="image" src="https://github.com/user-attachments/assets/7ac5cab9-38a0-4bdf-8ba3-eea09551c3df" />
+
+**Conexión SSH a la maquina**
+
+<img width="733" height="772" alt="image" src="https://github.com/user-attachments/assets/0e0dcd1e-e0fe-4798-aa2a-ee3737021eaf" />
