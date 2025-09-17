@@ -1,0 +1,17 @@
+# Archivo de ejemplo para variables de Terraform
+# Copia este archivo como terraform.tfvars y define tus valores
+
+# Nombre de usuario administrador
+admin_username = "admin"
+
+# Contraseña del administrador
+# REQUISITOS MÍNIMOS DE AZURE (no se pueden evitar):
+# - Mínimo 6 caracteres para Linux VMs
+# - No puede ser igual al nombre de usuario
+# - No puede contener palabras comunes como "password", "admin", etc.
+admin_password = "123456"
+
+# Opcional: personalizar otras variables
+# resource_group_name = "mi-grupo-recursos"
+# location = "East US"
+# allowed_source_cidr = "0.0.0.0/0"
