@@ -24,126 +24,99 @@ Recursos principales creados:
 ├── outputs.tf                  # Outputs del root (compuestos de módulos)
 ├── providers.tf                # Provider azurerm y versiones
 ├── modules/
-│   ├── resource_group/
-│   │   ├── main.tf
-│   │   ├── variables.tf
-│   │   └── outputs.tf
-│   ├── network/
-│   │   ├── main.tf
-│   │   ├── variables.tf
-│   │   └── outputs.tf
-│   └── compute/
-│       ├── main.tf
-│       ├── variables.tf
-│       └── outputs.tf
-├── terraform.tfvars.example    # Ejemplo de variables
-└── README.md                   # Documentación
+Azure VM Terraform Project
+
+Pablo Fernando Pineda P. - A00395831
+
+This project provides a modular Terraform configuration for deploying Linux virtual machines on Microsoft Azure. The project follows DevOps best practices with a modular architecture, environment-specific configurations, and enhanced security.
+
+🏗️ Architecture
+The project is organized into reusable modules:
+
+- `modules/resource_group/` - Azure Resource Group management
+- `modules/network/` - Virtual Network, Subnet, NSG, and Public IP
+- `modules/compute/` - Virtual Machine and Network Interface
+
+📁 Project Structure
+```
+vm-terraform/
+├── main.tf                     # Main entry point. Loads modules and connects global variables.
+├── variables.tf                # Declares global input variables for the root module and environments.
+├── outputs.tf                  # Declares global output values (VM IP, resource names, etc.).
+├── .gitignore                  # Specifies files and folders to exclude from version control.
+├── README.md                   # Main documentation and usage guide for the project.
+├── versions.tf                 # Specifies required Terraform and provider versions for reproducibility.
+├── modules/                    # Contains reusable infrastructure modules.
+│   ├── resource-group/         # Module for creating and managing Azure Resource Groups.
+│   │   ├── main.tf             # Resource definitions for the resource group.
+│   │   ├── variables.tf        # Input variables required by the resource group module.
+│   │   ├── outputs.tf          # Output values from the resource group module.
+│   ├── network/                # Module for networking components (VNet, Subnet, NSG, Public IP).
+│   │   ├── main.tf             # Resource definitions for networking and security.
+│   │   ├── variables.tf        # Input variables for networking configuration.
+│   │   ├── outputs.tf          # Output values from the networking module.
+│   └── compute/                # Module for virtual machine and network interface resources.
+│       ├── main.tf             # Resource definitions for VM and NIC.
+│       ├── variables.tf        # Input variables for VM configuration (user, password, size, image, etc.).
+│       ├── outputs.tf          # Output values from the compute module (VM ID, IP, SSH keys).
+└── environments/               # Environment-specific configuration directories.
+	├── dev/                    # Development environment configuration.
+	│   ├── terraform.tfvars    # Concrete variable values for development deployments.
+	├── staging/                # Staging/test environment configuration.
+	│   ├── terraform.tfvars    # Concrete variable values for staging deployments.
+	└── prod/                   # Production environment configuration.
+		├── terraform.tfvars    # Concrete variable values for production deployments.
 ```
 
-## Prerrequisitos
+🚀 Quick Start
 
-- Terraform >= 1.0
-- Azure CLI (`az login` con la suscripción correcta)
-- Permisos para crear recursos en Azure
+Initialize Terraform
 
-## Variables (root)
-
-| Variable | Descripción | Default | Requerida |
-|----------|-------------|---------|-----------|
-| `resource_group_name` | Nombre del Resource Group | `example-resources` | No |
-| `location` | Región de Azure | `West Europe` | No |
-| `admin_username` | Usuario admin de la VM | - | Sí |
-| `admin_password` | Contraseña admin (si usas password) | - | Sí/No según autenticación |
-| `allowed_source_cidr` | CIDR que puede acceder por SSH | `0.0.0.0/0` | No |
-
-Nota: puedes cambiar a autenticación por claves SSH estableciendo `disable_password_authentication = true` en `module.compute` y proveyendo una clave pública (extensión no incluida por defecto).
-
-## Cómo usar
-
-1) Clonar e inicializar
 ```bash
 terraform init
 ```
 
-2) Configurar variables
-Crear `terraform.tfvars` basado en `terraform.tfvars.example`:
-```hcl
-admin_username      = "tu_usuario"
-admin_password      = "tu_contraseña_segura" # O usa SSH keys y elimina esta línea
-resource_group_name = "rg-linuxvm-dev"
-location            = "West Europe"
-allowed_source_cidr = "X.X.X.X/32" # tu IP pública
-```
+Plan the deployment
 
-3) Revisar el plan
 ```bash
-terraform plan
+terraform plan -var-file="environments/dev/terraform.tfvars"
 ```
 
-4) Aplicar
+Apply the deployment
+
 ```bash
-terraform apply
+terraform apply -var-file="environments/dev/terraform.tfvars"
 ```
 
-5) Obtener outputs
-```bash
-terraform output
-```
+Check that it has worked correctly
 
-Ejemplo de salida:
-```
-admin_username = "alejo"
-public_ip_address = "51.137.92.31"
-resource_group_name = "rg-linuxvm-dev"
-ssh_connection_command = "ssh alejo@51.137.92.31"
-```
+4.1 Verify in Azure Portal
 
-6) Conectarse por SSH
+Open the Azure Portal and navigate to the Resource Group you used (`example-resources`). Verify the Virtual Network, Public IP and Virtual Machine are present and in `Running` state.
+
+![alt text](<Imagen de WhatsApp 2025-10-12 a las 12.50.56_0b5dc6f0.jpg>)
+
+
+![alt text](image.png)
+
+
+4.2 Connect to the VM
+
 ```bash
 ssh <admin_username>@<public_ip_address>
 ```
 
-## Funcionamiento interno (resumen)
+![alt text](<Imagen de WhatsApp 2025-10-12 a las 12.42.50_91603c20.jpg>)
 
-- `main.tf` define `locals` de nombres (`<project>-<env>-*`) y `tags` estándar, invoca los módulos en orden lógico: primero `resource_group`, luego `network` y finalmente `compute` (que consume `subnet_id`).
-- Los NSG se asocian a la Subnet (mejor práctica) y la regla SSH permite tráfico desde `allowed_source_cidr`.
-- La VM se crea con Ubuntu 22.04 LTS, disco OS tipo `Standard_LRS` y tamaño `Standard_F2` por defecto.
+(Optional) Destroy the deployment
 
-## Comandos útiles
-
-- Formateo: `terraform fmt`
-- Validación: `terraform validate`
-- Plan: `terraform plan -out=tfplan`
-- Aplicar: `terraform apply tfplan` (o `terraform apply`)
-- Mostrar estado: `terraform state list`
-- Outputs: `terraform output -json`
-- Destruir: `terraform destroy`
-
-## Buenas prácticas y opciones avanzadas
-
-- Seguridad SSH: Evita `0.0.0.0/0`. Usa tu IP (`/32`) o Azure Bastion (y elimina la IP pública de la VM).
-- Autenticación: Preferible `disable_password_authentication = true` con claves SSH.
-- Etiquetado: Usa `locals.tags` para `env`, `project`, `owner`, `managed-by` en todos los recursos.
-- Backend remoto: Configura `terraform { backend "azurerm" { ... } }` para almacenar el estado en Azure Storage con locking.
-- Múltiples entornos: Usa `terraform workspaces` o carpetas `env/` con `*.tfvars` por ambiente.
-- Escaneo: Integra `tflint`, `tfsec`/`checkov` y `terraform validate` en CI.
-- Key Vault: Almacena secretos y consúmelos con `data "azurerm_key_vault_secret"`.
-
-## Solución de problemas
-
-- Error de autenticación Azure: ejecuta `az login` y valida la suscripción con `az account show`.
-- Conflictos de nombres: ajusta `locals.name_prefix` en `main.tf`.
-- Regiones no disponibles: cambia `location` en `terraform.tfvars`.
-- SSH no conecta: verifica que `allowed_source_cidr` incluya tu IP y que la IP pública esté asignada.
-
-## Limpieza
-
-Para eliminar la infraestructura:
 ```bash
-terraform destroy
+terraform destroy -var-file="environments/dev/terraform.tfvars"
 ```
 
-## Notas
+Notes
+- Use `terraform.tfvars` files inside `environments/` to keep environment config separate and not committed with secrets.
+- Keep `terraform.tfstate` local or configure a remote backend for team collaboration (Azure Storage Account backend).
 
-- La contraseña del administrador no se expone en outputs (variable marcada como `sensitive`).
-- La IP pública es SKU Standard. En producción, se recomienda usar Bastion o jumpbox y remover IP pública directa en la VM.
+If you want, I can also add example `environments/dev/terraform.tfvars` and `versions.tf` to the repo.
+- Formateo: `terraform fmt`
