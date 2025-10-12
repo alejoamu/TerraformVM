@@ -1,135 +1,149 @@
-# 🚀 Despliegue de Máquina Virtual Ubuntu en Azure con Terraform
+# 🚀 Despliegue modular de Ubuntu VM en Azure con Terraform
 
 ## ¿Qué hace este proyecto?
 
-Este proyecto despliega una infraestructura completa en Azure que incluye una máquina virtual Ubuntu con todas las configuraciones necesarias para acceso remoto mediante usuario y contraseña.
+Infraestructura modular en Azure para desplegar una Máquina Virtual Ubuntu 22.04 LTS, junto con red virtual, subred, NSG y recursos de red asociados. El código está organizado en módulos reutilizables (`resource_group`, `network`, `compute`) para facilitar mantenibilidad, escalabilidad y buenas prácticas.
 
-## 📦 Recursos creados
+## Arquitectura y módulos
 
-- **Máquina Virtual Linux**: Ubuntu 22.04 LTS con tamaño Standard_F2
-- **Red Virtual**: Red privada con rango de direcciones 10.0.0.0/16
-- **Subred**: Subred interna con rango 10.0.2.0/24
-- **IP Pública**: IP estática SKU Standard para acceso externo a la VM
-- **Grupo de Seguridad de Red**: Reglas de firewall que permiten acceso SSH (puerto 22)
-- **Interfaz de Red**: Conecta la VM a la red virtual y asocia la IP pública
-- **Grupo de Recursos**: Contenedor que organiza todos los recursos
+- **modules/resource_group**: Crea el `Resource Group` base.
+- **modules/network**: Crea `Virtual Network`, `Subnet`, `Network Security Group` y su asociación a la subred. Expone `subnet_id`.
+- **modules/compute**: Crea `Public IP`, `Network Interface` y la `Linux Virtual Machine`.
 
-## ✨ Características principales
+Recursos principales creados:
+- VM Linux Ubuntu 22.04 LTS (tamaño por defecto `Standard_F2`).
+- VNet `10.0.0.0/16`, Subnet `10.0.2.0/24`.
+- NSG con regla SSH (22/TCP) parametrizable por CIDR.
+- IP pública SKU Standard, NIC asociada a la Subnet y a la IP.
 
-- **Sistema Operativo**: Ubuntu Server 22.04 LTS
-- **Autenticación**: Por contraseña (sin necesidad de claves SSH)
-- **Conectividad**: Acceso SSH habilitado desde cualquier IP
-- **Almacenamiento**: Disco del SO con almacenamiento estándar LRS
-- **Tamaño de VM**: Standard_F2 (2 vCPUs, 4 GB RAM) - ideal para desarrollo y pruebas
-- **SKU IP Pública**: Standard (evita limitaciones de IPs básicas)
+## Estructura del repositorio
 
-## ⚙️ Variables configurables
-
-| Variable | Descripción | Valor por defecto | Requerida |
-|----------|-------------|-------------------|-----------|
-| `resource_group_name` | Nombre del grupo de recursos | `example-resources` | No |
-| `location` | Región de Azure donde crear los recursos | `West Europe` | No |
-| `admin_username` | Usuario administrador de la VM | - | **Sí** |
-| `admin_password` | Contraseña para el usuario administrador | - | **Sí** |
-| `allowed_source_cidr` | CIDR autorizado para acceso SSH | `0.0.0.0/0` | No |
-
-## 🔐 Requisitos de contraseña
-
-La contraseña debe cumplir con los requisitos mínimos de Azure:
-- Mínimo 6 caracteres
-- No puede ser igual al nombre de usuario
-- No puede contener palabras comunes como "password", "admin", etc.
-
-**Ejemplos válidos**: `123456`, `abc123`, `MiClave2024`
-
-## 📋 Outputs
-
-El proyecto proporciona la siguiente información después del despliegue:
-
-- **resource_group_name**: Nombre del grupo de recursos creado
-- **public_ip_address**: Dirección IP pública de la VM
-- **admin_username**: Usuario administrador configurado
-- **ssh_connection_command**: Comando completo para conectarse via SSH
-
-## 🚀 Demostración del Despliegue
-
-### Paso 1: Configurar variables
-Crear un archivo `terraform.tfvars` con las credenciales:
-
-```hcl
-admin_username = "tu_usuario"
-admin_password = "tu_contraseña"
+```
+├── main.tf                     # Invoca módulos y define locals/tags
+├── variables.tf                # Variables de entrada al root module
+├── outputs.tf                  # Outputs del root (compuestos de módulos)
+├── providers.tf                # Provider azurerm y versiones
+├── modules/
+│   ├── resource_group/
+│   │   ├── main.tf
+│   │   ├── variables.tf
+│   │   └── outputs.tf
+│   ├── network/
+│   │   ├── main.tf
+│   │   ├── variables.tf
+│   │   └── outputs.tf
+│   └── compute/
+│       ├── main.tf
+│       ├── variables.tf
+│       └── outputs.tf
+├── terraform.tfvars.example    # Ejemplo de variables
+└── README.md                   # Documentación
 ```
 
-### Paso 2: Inicialización de Terraform
+## Prerrequisitos
+
+- Terraform >= 1.0
+- Azure CLI (`az login` con la suscripción correcta)
+- Permisos para crear recursos en Azure
+
+## Variables (root)
+
+| Variable | Descripción | Default | Requerida |
+|----------|-------------|---------|-----------|
+| `resource_group_name` | Nombre del Resource Group | `example-resources` | No |
+| `location` | Región de Azure | `West Europe` | No |
+| `admin_username` | Usuario admin de la VM | - | Sí |
+| `admin_password` | Contraseña admin (si usas password) | - | Sí/No según autenticación |
+| `allowed_source_cidr` | CIDR que puede acceder por SSH | `0.0.0.0/0` | No |
+
+Nota: puedes cambiar a autenticación por claves SSH estableciendo `disable_password_authentication = true` en `module.compute` y proveyendo una clave pública (extensión no incluida por defecto).
+
+## Cómo usar
+
+1) Clonar e inicializar
 ```bash
 terraform init
 ```
 
-### Paso 3: Planificación del Despliegue
+2) Configurar variables
+Crear `terraform.tfvars` basado en `terraform.tfvars.example`:
+```hcl
+admin_username      = "tu_usuario"
+admin_password      = "tu_contraseña_segura" # O usa SSH keys y elimina esta línea
+resource_group_name = "rg-linuxvm-dev"
+location            = "West Europe"
+allowed_source_cidr = "X.X.X.X/32" # tu IP pública
+```
+
+3) Revisar el plan
 ```bash
 terraform plan
 ```
 
-### Paso 4: Aplicación de la Infraestructura
+4) Aplicar
 ```bash
 terraform apply
 ```
 
-### Paso 5: Obtener información de conexión
+5) Obtener outputs
 ```bash
 terraform output
 ```
 
-**Salida esperada:**
+Ejemplo de salida:
 ```
 admin_username = "alejo"
 public_ip_address = "51.137.92.31"
-resource_group_name = "example-resources"
+resource_group_name = "rg-linuxvm-dev"
 ssh_connection_command = "ssh alejo@51.137.92.31"
 ```
 
-### Paso 6: Conexión SSH a la VM
+6) Conectarse por SSH
 ```bash
-ssh alejo@51.137.92.31
+ssh <admin_username>@<public_ip_address>
 ```
 
-## 📁 Estructura del proyecto
+## Funcionamiento interno (resumen)
 
-```
-├── main.tf                     # Recursos principales (VM, red, IP, etc.)
-├── variables.tf               # Definición de variables
-├── outputs.tf                 # Valores de salida
-├── providers.tf               # Configuración de providers
-├── terraform.tfvars.example   # Ejemplo de variables
-└── README.md                  # Este archivo
-```
+- `main.tf` define `locals` de nombres (`<project>-<env>-*`) y `tags` estándar, invoca los módulos en orden lógico: primero `resource_group`, luego `network` y finalmente `compute` (que consume `subnet_id`).
+- Los NSG se asocian a la Subnet (mejor práctica) y la regla SSH permite tráfico desde `allowed_source_cidr`.
+- La VM se crea con Ubuntu 22.04 LTS, disco OS tipo `Standard_LRS` y tamaño `Standard_F2` por defecto.
 
-## 🛠️ Requisitos
+## Comandos útiles
 
-- **Terraform**: >= 1.0
-- **Azure CLI**: Instalado y autenticado (`az login`)
-- **Suscripción de Azure**: Con permisos para crear recursos
+- Formateo: `terraform fmt`
+- Validación: `terraform validate`
+- Plan: `terraform plan -out=tfplan`
+- Aplicar: `terraform apply tfplan` (o `terraform apply`)
+- Mostrar estado: `terraform state list`
+- Outputs: `terraform output -json`
+- Destruir: `terraform destroy`
 
-## 🧹 Limpieza
+## Buenas prácticas y opciones avanzadas
 
-Para eliminar todos los recursos creados:
+- Seguridad SSH: Evita `0.0.0.0/0`. Usa tu IP (`/32`) o Azure Bastion (y elimina la IP pública de la VM).
+- Autenticación: Preferible `disable_password_authentication = true` con claves SSH.
+- Etiquetado: Usa `locals.tags` para `env`, `project`, `owner`, `managed-by` en todos los recursos.
+- Backend remoto: Configura `terraform { backend "azurerm" { ... } }` para almacenar el estado en Azure Storage con locking.
+- Múltiples entornos: Usa `terraform workspaces` o carpetas `env/` con `*.tfvars` por ambiente.
+- Escaneo: Integra `tflint`, `tfsec`/`checkov` y `terraform validate` en CI.
+- Key Vault: Almacena secretos y consúmelos con `data "azurerm_key_vault_secret"`.
+
+## Solución de problemas
+
+- Error de autenticación Azure: ejecuta `az login` y valida la suscripción con `az account show`.
+- Conflictos de nombres: ajusta `locals.name_prefix` en `main.tf`.
+- Regiones no disponibles: cambia `location` en `terraform.tfvars`.
+- SSH no conecta: verifica que `allowed_source_cidr` incluya tu IP y que la IP pública esté asignada.
+
+## Limpieza
+
+Para eliminar la infraestructura:
 ```bash
 terraform destroy
 ```
 
-## ⚠️ Notas importantes
+## Notas
 
-- La VM utiliza **SKU Standard** para la IP pública para evitar limitaciones de suscripciones gratuitas
-- El acceso SSH está habilitado **desde cualquier IP** por defecto
-- Los recursos se crean en **West Europe** por defecto
-- La contraseña del administrador **no se almacena** en los outputs por seguridad
-
-## Verificación
-
-**Maquina virtual creada en el azure portal**
-<img width="1854" height="873" alt="image" src="https://github.com/user-attachments/assets/7ac5cab9-38a0-4bdf-8ba3-eea09551c3df" />
-
-**Conexión SSH a la maquina**
-
-<img width="733" height="772" alt="image" src="https://github.com/user-attachments/assets/0e0dcd1e-e0fe-4798-aa2a-ee3737021eaf" />
+- La contraseña del administrador no se expone en outputs (variable marcada como `sensitive`).
+- La IP pública es SKU Standard. En producción, se recomienda usar Bastion o jumpbox y remover IP pública directa en la VM.

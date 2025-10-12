@@ -1,95 +1,55 @@
-resource "azurerm_resource_group" "example" {
-  name     = var.resource_group_name
-  location = var.location
-}
+locals {
+  project     = "linuxvm"
+  environment = "dev"
+  # original prefix-based names were creating resources like "linuxvm-dev-vnet" etc.
+  # Use the existing resource names in Azure to avoid destructive replacements.
+  name_prefix = "${local.project}-${local.environment}"
 
-resource "azurerm_virtual_network" "example" {
-  name                = "LinuxVm"
-  address_space       = ["10.0.0.0/16"]
-  location            = azurerm_resource_group.example.location
-  resource_group_name = azurerm_resource_group.example.name
-}
+  vnet_name   = "LinuxVm"                 # existing VNet name in Azure
+  subnet_name = "internal"                # existing subnet name
+  nsg_name    = "${local.name_prefix}-nsg" # NSG will be created if missing
+  public_ip_name = "example-public-ip"    # existing public IP
+  nic_name       = "example-nic"          # existing NIC
+  vm_name        = "ubuntu-vm"            # existing VM
 
-resource "azurerm_subnet" "example" {
-  name                 = "internal"
-  resource_group_name  = azurerm_resource_group.example.name
-  virtual_network_name = azurerm_virtual_network.example.name
-  address_prefixes     = ["10.0.2.0/24"]
-}
-
-# Crear IP pública
-resource "azurerm_public_ip" "example" {
-  name                = "example-public-ip"
-  location            = azurerm_resource_group.example.location
-  resource_group_name = azurerm_resource_group.example.name
-  allocation_method   = "Static"
-  sku                 = "Standard"
-}
-
-# Crear grupo de seguridad de red y reglas
-resource "azurerm_network_security_group" "example" {
-  name                = "example-nsg"
-  location            = azurerm_resource_group.example.location
-  resource_group_name = azurerm_resource_group.example.name
-
-  security_rule {
-    name                       = "SSH"
-    priority                   = 1001
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    destination_port_range     = "22"
-    source_address_prefix      = var.allowed_source_cidr
-    destination_address_prefix = "*"
+  tags = {
+    project     = local.project
+    environment = local.environment
+    managed-by  = "terraform"
   }
 }
 
-resource "azurerm_network_interface" "example" {
-  name                = "example-nic"
-  location            = azurerm_resource_group.example.location
-  resource_group_name = azurerm_resource_group.example.name
-
-  ip_configuration {
-    name                          = "internal"
-    subnet_id                     = azurerm_subnet.example.id
-    private_ip_address_allocation = "Dynamic"
-    public_ip_address_id          = azurerm_public_ip.example.id
-  }
+module "resource_group" {
+  source              = "./modules/resource_group"
+  resource_group_name = var.resource_group_name
+  location            = var.location
 }
 
-# Asociar el grupo de seguridad a la interfaz de red
-resource "azurerm_network_interface_security_group_association" "example" {
-  network_interface_id      = azurerm_network_interface.example.id
-  network_security_group_id = azurerm_network_security_group.example.id
+module "network" {
+  source              = "./modules/network"
+  resource_group_name = module.resource_group.name
+  location            = module.resource_group.location
+  vnet_name           = local.vnet_name
+  vnet_address_space  = ["10.0.0.0/16"]
+  subnet_name         = local.subnet_name
+  subnet_cidr         = "10.0.2.0/24"
+  nsg_name            = local.nsg_name
+  allowed_source_cidr = var.allowed_source_cidr
+  tags                = local.tags
 }
 
-resource "azurerm_linux_virtual_machine" "example" {
-  name                = "ubuntu-vm"
-  resource_group_name = azurerm_resource_group.example.name
-  location            = azurerm_resource_group.example.location
-  size                = "Standard_F2"
-  admin_username      = var.admin_username
-
-  # Deshabilitar autenticación SSH y habilitar contraseña
+module "compute" {
+  source                          = "./modules/compute"
+  resource_group_name             = module.resource_group.name
+  location                        = module.resource_group.location
+  subnet_id                       = module.network.subnet_id
+  public_ip_name                  = local.public_ip_name
+  nic_name                        = local.nic_name
+  vm_name                         = local.vm_name
+  vm_size                         = "Standard_F2"
+  admin_username                  = var.admin_username
+  admin_password                  = var.admin_password
   disable_password_authentication = false
-
-  network_interface_ids = [
-    azurerm_network_interface.example.id,
-  ]
-
-  # Usar contraseña definida por el usuario
-  admin_password = var.admin_password
-
-  os_disk {
-    caching              = "ReadWrite"
-    storage_account_type = "Standard_LRS"
-  }
-
-  source_image_reference {
-    publisher = "Canonical"
-    offer     = "0001-com-ubuntu-server-jammy"
-    sku       = "22_04-lts"
-    version   = "latest"
-  }
+  os_disk_storage_account_type    = "Standard_LRS"
+  tags                            = local.tags
 }
